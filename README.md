@@ -93,15 +93,15 @@ server functions) — браузер не обращается к API напря
   страницы с 6+ тайтлами; query-параметры на коллекциях используются только для
   сортировки (`?s=`) и пагинации (`?p=`), фильтры — только в пути;
 - индексация: `/sitemap.xml` — `sitemapindex` (кэш на час), а дочерние `urlset`
-  разбиты по типам страниц и чанкам до 45 000 URL:
-  `/sitemaps/lists-N.xml` — главная, `/search`, `/about`, `/editorial-policy`,
-  `/pravoobladateljam`, `/privacy`, базовые коллекции и все индексные
-  facet-подборки с 6+ тайтлами; `/sitemaps/titles-N.xml` — страницы тайтлов
-  `/watch/*` с image-тегами постеров (`image:loc` в Google Image Sitemap);
-  `/sitemaps/title-people-N.xml` — страницы актёров `/watch/*/people`;
-  `/sitemaps/persons-N.xml` — страницы персон с фото и фильмографией; при росте
-  каталога каждый тип автоматически делится на следующие `N`; `/robots.txt`
-  указывает на sitemap;
+  разбиты по типам страниц и чанкам до 45 000 URL в порядке приоритета обхода:
+  `/sitemaps/titles-N.xml` — страницы тайтлов `/watch/*` с image-тегами
+  постеров (`image:loc` в Google Image Sitemap); `/sitemaps/collections-N.xml` —
+  подборки и коллекции; `/sitemaps/lists-N.xml` — индексные facet-списки с 6+
+  тайтлами; `/sitemaps/pages-N.xml` — главная, `/search` и служебные страницы.
+  Страницы актёров `/watch/*/people` и персон `/person/*` временно исключены из
+  sitemap и закрыты в `robots.txt` (`Disallow`), чтобы Google сначала
+  проиндексировал тайтлы, подборки и списки; при росте каталога каждый тип
+  автоматически делится на следующие `N`; `/robots.txt` указывает на sitemap;
 - локальные trust-страницы с уникальным текстом и JSON-LD (`AboutPage`/`WebPage`
   - `BreadcrumbList`), ссылки в подвале и в SEO-блоке главной;
 - HTTP-слой Nitro: brotli/gzip для HTML, XML sitemap и текстовых ответов,

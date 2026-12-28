@@ -34,12 +34,40 @@ type SitemapTitleDoc = {
   poster?: string
 }
 
-type SitemapSection = "lists" | "titles" | "title-people" | "persons"
+type SitemapSection =
+  "titles" | "collections" | "lists" | "pages" | "title-people" | "persons"
 
 const SITEMAP_CACHE_TTL_MS = 60 * 60 * 1000
 // Протокол sitemap: не более 50 000 URL на файл; 45 000 оставляем запас.
 const SITEMAP_MAX_URLS_PER_FILE = 45_000
 const PERSON_PAGE_LIMIT = 10_000
+
+// Приоритет обхода: сначала тайтлы → подборки → facet-списки → статические
+// страницы. Страницы актёров и персон подключаем в sitemap отдельными фазами,
+// когда Google проиндексирует основной каталог.
+const SITEMAP_SECTIONS: readonly SitemapSection[] = [
+  "titles",
+  "collections",
+  "lists",
+  "pages",
+  "title-people",
+  "persons",
+]
+const ENABLED_SITEMAP_SECTIONS: ReadonlySet<SitemapSection> = new Set([
+  "titles",
+  "collections",
+  "lists",
+  "pages",
+])
+
+const STATIC_PAGE_PATHS = [
+  "/",
+  "/search",
+  "/about",
+  "/editorial-policy",
+  "/pravoobladateljam",
+  "/privacy",
+] as const
 
 const xmlCache = new Map<string, { xml: string; expiresAt: number }>()
 const xmlPending = new Map<string, Promise<string>>()
@@ -47,8 +75,8 @@ const xmlPending = new Map<string, Promise<string>>()
 let personEntriesCache: { entries: SitemapEntry[]; expiresAt: number } | null = null
 let personEntriesPromise: Promise<SitemapEntry[]> | null = null
 
-let listEntriesCache: { entries: SitemapEntry[]; expiresAt: number } | null = null
-let listEntriesPromise: Promise<SitemapEntry[]> | null = null
+let facetEntriesCache: { entries: SitemapEntry[]; expiresAt: number } | null = null
+let facetEntriesPromise: Promise<SitemapEntry[]> | null = null
 
 function escapeXml(value: string) {
   return value.replace(/[<>&'"]/g, (char) => {
@@ -121,8 +149,10 @@ function getCachedXml(key: string, loader: () => Promise<string>): Promise<strin
 
 function isSitemapSection(value: string): value is SitemapSection {
   return (
-    value === "lists" ||
     value === "titles" ||
+    value === "collections" ||
+    value === "lists" ||
+    value === "pages" ||
     value === "title-people" ||
     value === "persons"
   )
@@ -137,38 +167,38 @@ function getPageEntries(entries: SitemapEntry[], page: number): SitemapEntry[] {
   return entries.slice(start, start + SITEMAP_MAX_URLS_PER_FILE)
 }
 
-async function loadListEntries(): Promise<SitemapEntry[]> {
-  const now = Date.now()
-  if (listEntriesCache && listEntriesCache.expiresAt > now) {
-    return listEntriesCache.entries
-  }
-  if (listEntriesPromise) return listEntriesPromise
+function loadCollectionEntries(): Promise<SitemapEntry[]> {
+  return Promise.resolve(
+    COLLECTIONS.map((collection) => ({ loc: `${SITE_URL}/${collection.slug}` })),
+  )
+}
 
-  listEntriesPromise = (async () => {
+function loadPageEntries(): Promise<SitemapEntry[]> {
+  return Promise.resolve(STATIC_PAGE_PATHS.map((path) => ({ loc: `${SITE_URL}${path}` })))
+}
+
+async function loadFacetEntries(): Promise<SitemapEntry[]> {
+  const now = Date.now()
+  if (facetEntriesCache && facetEntriesCache.expiresAt > now) {
+    return facetEntriesCache.entries
+  }
+  if (facetEntriesPromise) return facetEntriesPromise
+
+  facetEntriesPromise = (async () => {
     const rows = await loadQualityFacetRows()
-    const urls = new Set<string>([
-      `${SITE_URL}/`,
-      `${SITE_URL}/search`,
-      `${SITE_URL}/about`,
-      `${SITE_URL}/editorial-policy`,
-      `${SITE_URL}/pravoobladateljam`,
-      `${SITE_URL}/privacy`,
-      ...COLLECTIONS.map((collection) => `${SITE_URL}/${collection.slug}`),
-    ])
-    for (const path of buildFacetSitemapPaths(rows)) {
-      urls.add(`${SITE_URL}${path}`)
-    }
-    const entries = [...urls].toSorted().map((loc) => ({ loc }))
-    listEntriesCache = {
+    const entries = buildFacetSitemapPaths(rows).map((path) => ({
+      loc: `${SITE_URL}${path}`,
+    }))
+    facetEntriesCache = {
       entries,
       expiresAt: Date.now() + SITEMAP_CACHE_TTL_MS,
     }
     return entries
   })().finally(() => {
-    listEntriesPromise = null
+    facetEntriesPromise = null
   })
 
-  return listEntriesPromise
+  return facetEntriesPromise
 }
 
 async function loadTitleDocs(): Promise<SitemapTitleDoc[]> {
@@ -245,25 +275,23 @@ async function loadPersonEntries(): Promise<SitemapEntry[]> {
 }
 
 async function loadSectionEntries(section: SitemapSection): Promise<SitemapEntry[]> {
-  if (section === "lists") return loadListEntries()
+  if (section === "collections") return loadCollectionEntries()
+  if (section === "lists") return loadFacetEntries()
+  if (section === "pages") return loadPageEntries()
   if (section === "persons") return loadPersonEntries()
   const docs = await loadTitleDocs()
   return buildTitleEntries(docs, section === "title-people" ? "/people" : "")
 }
 
 async function generateIndexXml(): Promise<string> {
-  const [listEntries, titleDocs, personEntries] = await Promise.all([
-    loadListEntries(),
-    loadTitleDocs(),
-    loadPersonEntries(),
-  ])
-
-  const sections: Array<{ section: SitemapSection; count: number }> = [
-    { section: "lists", count: listEntries.length },
-    { section: "titles", count: titleDocs.length },
-    { section: "title-people", count: titleDocs.length },
-    { section: "persons", count: personEntries.length },
-  ]
+  const sections = await Promise.all(
+    SITEMAP_SECTIONS.filter((section) => ENABLED_SITEMAP_SECTIONS.has(section)).map(
+      async (section) => ({
+        section,
+        count: (await loadSectionEntries(section)).length,
+      }),
+    ),
+  )
 
   const locs: string[] = []
   for (const { section, count } of sections) {
@@ -276,7 +304,8 @@ async function generateIndexXml(): Promise<string> {
   return renderSitemapIndex(locs)
 }
 
-const SITEMAP_FILE_RE = /^(lists|titles|title-people|persons)-([1-9]\d*)\.xml$/
+const SITEMAP_FILE_RE =
+  /^(titles|collections|lists|pages|title-people|persons)-([1-9]\d*)\.xml$/
 
 export function getSitemapIndexXml(): Promise<string> {
   return getCachedXml("index", generateIndexXml)
@@ -289,6 +318,7 @@ export async function getSitemapFileXml(fileName: string): Promise<string | null
   const section = match[1]
   const pageRaw = match[2]
   if (!section || !pageRaw || !isSitemapSection(section)) return null
+  if (!ENABLED_SITEMAP_SECTIONS.has(section)) return null
 
   const page = Number(pageRaw)
   if (!Number.isSafeInteger(page) || page < 1) return null
