@@ -71,6 +71,12 @@ export function CollectionFilters({
       ? [...YEAR_ITEMS, { value: query.year, label: yearLabel ?? query.year }]
       : YEAR_ITEMS
 
+  const sortItems = SORT_ITEMS.map((item) =>
+    item.value === "default" && query.q
+      ? { value: item.value, label: "По релевантности" }
+      : item,
+  )
+
   const hasActiveFilters =
     activeGenre !== null ||
     (query.year !== null && query.year !== "all") ||
@@ -190,7 +196,7 @@ export function CollectionFilters({
       ) : null}
 
       <Select
-        items={SORT_ITEMS}
+        items={sortItems}
         value={query.sort}
         onValueChange={(value) => {
           if (typeof value !== "string") return
@@ -203,7 +209,7 @@ export function CollectionFilters({
         </SelectTrigger>
         <SelectContent>
           <SelectGroup>
-            {SORT_ITEMS.map((item) => (
+            {sortItems.map((item) => (
               <SelectItem key={item.value} value={item.value}>
                 {item.label}
               </SelectItem>

@@ -174,7 +174,7 @@ export const searchMediaSuggestions = createServerFn({ method: "GET" })
   }))
   .handler(async ({ data }): Promise<MediaSuggestion[]> => {
     const query: PoiskkinoQueryParams = {
-      sort: "-popularity",
+      sort: data.query ? "-relevance" : "-popularity",
       limit: data.limit,
       page: 1,
     }

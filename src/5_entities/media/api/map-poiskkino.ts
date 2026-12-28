@@ -160,8 +160,12 @@ export function normalizeGetMediaParams(params: GetMediaParams): GetMediaParams 
 
 export function buildMovieListQuery(params: GetMediaParams): PoiskkinoQueryParams {
   const normalized = normalizeGetMediaParams(params)
+  const defaultSort = normalized.query ? "-relevance" : "-popularity"
   const query: PoiskkinoQueryParams = {
-    sort: SORT_TO_POISKKINO[normalized.sort ?? "default"],
+    sort:
+      (normalized.sort ?? "default") === "default"
+        ? defaultSort
+        : SORT_TO_POISKKINO[normalized.sort ?? "default"],
     page: normalized.page ?? 1,
     limit: normalized.limit ?? MEDIA_PAGE_SIZE,
     include: "genres",
