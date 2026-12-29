@@ -1,12 +1,13 @@
 import type { MediaPlayer, MediaPlayerContext, MediaPlayerEmbed } from "../../model/types"
 import type { MediaPlayerSource, PlayerProvider } from "./types"
 
+import { kodikProvider } from "./kodik.server"
 import { turboProvider } from "./turbo.server"
 import { vibixProvider } from "./vibix.server"
 
 // Порядок провайдеров задаёт порядок вкладок плеера.
-// Vibix — основной источник, Turbo остаётся запасным fallback.
-const providers: readonly PlayerProvider[] = [vibixProvider, turboProvider]
+// Kodik — приоритетный источник, Vibix и Turbo остаются fallback-провайдерами.
+const providers: readonly PlayerProvider[] = [kodikProvider, vibixProvider, turboProvider]
 
 const EMBED_TYPES = new Set(["movie", "series", "kp", "imdb"])
 
