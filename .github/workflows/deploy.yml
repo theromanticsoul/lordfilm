@@ -107,7 +107,7 @@ jobs:
           docker container prune -f >/dev/null
           IMAGE_REPO="${IMAGE_REF%:*}"
           CURRENT_IMAGE_ID="$(docker image inspect --format '{{.Id}}' "$IMAGE_REF")"
-          docker images --format '{{.Repository}}:{{.Tag}} {{.ID}}' \
+          docker images --no-trunc --format '{{.Repository}}:{{.Tag}} {{.ID}}' \
             | awk -v repo="$IMAGE_REPO" -v current="$CURRENT_IMAGE_ID" \
                 'index($1, repo ":") == 1 && $2 != current {print $1}' \
             | xargs -r docker image rm >/dev/null
